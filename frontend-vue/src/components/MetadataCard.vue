@@ -29,5 +29,9 @@ function numberFormat(value) {
       <span>Programmes</span>
       <strong>{{ metadata.programmes }}</strong>
     </article>
+    <article>
+      <span>Total students</span>
+      <strong>{{ numberFormat(metadata.total_students) }}</strong>
+    </article>
   </section>
 </template>

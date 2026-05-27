@@ -13,6 +13,13 @@ const metadata = ref(null);
 const loading = ref(false);
 const error = ref("");
 
+// Conversation history — most recent entry first (index 0)
+const history = ref([]);
+const MAX_HISTORY = 5;
+
+// Copy SQL state
+const sqlCopied = ref(false);
+
 async function askQuestion(inputQuestion) {
   const nextQuestion = inputQuestion?.trim();
 
@@ -25,15 +32,34 @@ async function askQuestion(inputQuestion) {
   loading.value = true;
   error.value = "";
   result.value = null;
+  sqlCopied.value = false;
 
   try {
-    result.value = await sendChatQuestion(nextQuestion);
+    const data = await sendChatQuestion(nextQuestion);
+    result.value = data;
+
+    // Push to history, newest first, cap at MAX_HISTORY
+    history.value.unshift({ ...data, question: nextQuestion });
+    if (history.value.length > MAX_HISTORY) {
+      history.value.pop();
+    }
   } catch (err) {
     error.value =
       err.response?.data?.detail ||
       "Something went wrong while processing your question.";
   } finally {
     loading.value = false;
+  }
+}
+
+async function copySQL() {
+  if (!result.value?.sql) return;
+  try {
+    await navigator.clipboard.writeText(result.value.sql.trim());
+    sqlCopied.value = true;
+    setTimeout(() => (sqlCopied.value = false), 2000);
+  } catch {
+    // Clipboard not available — silently ignore
   }
 }
 
@@ -67,18 +93,29 @@ onMounted(() => {
 
     <section class="query-panel">
       <ChatInput v-model="question" :loading="loading" @submit="askQuestion" />
-      <SampleQuestions @select-question="askQuestion" />
+      <SampleQuestions
+        :questions="metadata?.sample_questions"
+        @select-question="askQuestion"
+      />
       <p v-if="error" class="status error">{{ error }}</p>
-      <p v-else-if="loading" class="status loading">Processing your question...</p>
+      <p v-else-if="loading" class="status loading">Processing your question…</p>
     </section>
 
+    <!-- Current result -->
     <section v-if="result" class="result-layout">
       <article class="panel sql-panel">
         <div class="section-heading">
-          <p class="eyebrow">Generated SQL</p>
-          <h2>Query</h2>
+          <div class="section-heading-row">
+            <div>
+              <p class="eyebrow">Generated SQL</p>
+              <h2>Query</h2>
+            </div>
+            <button class="copy-btn" type="button" @click="copySQL">
+              {{ sqlCopied ? "Copied!" : "Copy SQL" }}
+            </button>
+          </div>
         </div>
-        <pre>{{ result.sql }}</pre>
+        <pre>{{ result.sql.trim() }}</pre>
       </article>
 
       <article class="panel">
@@ -90,6 +127,7 @@ onMounted(() => {
           v-if="result.rows && result.rows.length"
           :rows="result.rows"
           :chart="result.chart"
+          :title="result.question"
         />
         <p v-else class="empty-state">No chart data available.</p>
       </article>
@@ -109,6 +147,46 @@ onMounted(() => {
         </div>
         <p>{{ result.note }}</p>
       </article>
+    </section>
+
+    <!-- Conversation history -->
+    <section v-if="history.length > 1" class="history-section">
+      <div class="section-heading">
+        <p class="eyebrow">Conversation</p>
+        <h2>Previous Queries</h2>
+      </div>
+
+      <details
+        v-for="(entry, index) in history.slice(1)"
+        :key="index"
+        class="history-entry"
+      >
+        <summary class="history-summary">
+          <span class="history-q">{{ entry.question }}</span>
+          <span class="history-meta">{{ entry.rows.length }} row{{ entry.rows.length === 1 ? "" : "s" }}</span>
+        </summary>
+
+        <div class="history-body">
+          <div class="history-grid">
+            <div>
+              <p class="eyebrow">SQL</p>
+              <pre class="history-pre">{{ entry.sql.trim() }}</pre>
+            </div>
+            <div>
+              <p class="eyebrow">Chart</p>
+              <ResultChart
+                v-if="entry.rows && entry.rows.length"
+                :rows="entry.rows"
+                :chart="entry.chart"
+              />
+              <p v-else class="empty-state">No chart data.</p>
+            </div>
+          </div>
+          <p class="eyebrow" style="margin-top: 16px;">Table</p>
+          <ResultTable :columns="entry.columns" :rows="entry.rows" />
+          <p v-if="entry.note" class="history-note">{{ entry.note }}</p>
+        </div>
+      </details>
     </section>
   </main>
 </template>

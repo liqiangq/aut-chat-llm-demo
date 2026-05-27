@@ -33,6 +33,10 @@ const props = defineProps({
     type: Object,
     default: () => ({ type: "bar", x: "", y: "" }),
   },
+  title: {
+    type: String,
+    default: "",
+  },
 });
 
 const palette = ["#2563eb", "#16a34a", "#dc2626", "#9333ea", "#ea580c", "#0891b2"];
@@ -63,8 +67,9 @@ const chartData = computed(() => {
           return row ? row[yKey] : 0;
         }),
         borderColor: palette[index % palette.length],
-        backgroundColor: palette[index % palette.length],
-        tension: 0.25,
+        backgroundColor: palette[index % palette.length] + "cc",
+        tension: 0.3,
+        fill: false,
       })),
     };
   }
@@ -76,8 +81,9 @@ const chartData = computed(() => {
         label: yKey.replaceAll("_", " "),
         data: props.rows.map((row) => row[yKey]),
         borderColor: palette[0],
-        backgroundColor: palette[0],
-        tension: 0.25,
+        backgroundColor: props.chart.type === "bar" ? palette[0] + "cc" : palette[0],
+        tension: 0.3,
+        fill: false,
       },
     ],
   };
@@ -92,7 +98,19 @@ const chartOptions = computed(() => ({
       position: "bottom",
     },
     title: {
-      display: false,
+      display: Boolean(props.title),
+      text: props.title,
+      color: "#344054",
+      font: { size: 13, weight: "600" },
+      padding: { bottom: 12 },
+    },
+    tooltip: {
+      callbacks: {
+        label: (ctx) => {
+          const val = ctx.parsed.y ?? ctx.parsed;
+          return ` ${new Intl.NumberFormat().format(val)}`;
+        },
+      },
     },
   },
   scales: {
@@ -100,6 +118,7 @@ const chartOptions = computed(() => ({
       beginAtZero: true,
       ticks: {
         precision: 0,
+        callback: (val) => new Intl.NumberFormat().format(val),
       },
     },
   },

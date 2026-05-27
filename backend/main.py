@@ -2,6 +2,7 @@ import json
 import os
 import re
 import sqlite3
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
@@ -71,7 +72,13 @@ class ChatResponse(BaseModel):
     note: str | None = None
 
 
-app = FastAPI(title="AUT Chat LLM Demo", version="1.0.0")
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    seed_database()
+    yield
+
+
+app = FastAPI(title="AUT Chat LLM Demo", version="1.0.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -148,11 +155,6 @@ def seed_database() -> None:
             rows,
         )
         connection.commit()
-
-
-@app.on_event("startup")
-def on_startup() -> None:
-    seed_database()
 
 
 @app.get("/api/health")
